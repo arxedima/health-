@@ -115,5 +115,44 @@ test('all loaded release assets are present in the offline cache list',()=>{
  for(const match of html.matchAll(/(?:src|href)="\.\/([^"?]+)\?([^"\s]+)"/g)){
   assert(fs.existsSync(path.join(root,match[1])),match[1]);assert(sw.includes('/health-/'+match[1]+'?'+match[2]),'not precached: '+match[1]);
  }
- assert(!html.includes('iris44'));assert(sw.includes('v4.6.0'));assert.equal(JSON.parse(fs.readFileSync(path.join(root,'manifest.webmanifest'))).start_url.includes('v=46'),true);
+ assert(!html.includes('iris44'));assert(sw.includes('cache.addAll(APP_SHELL)'));const manifest=JSON.parse(fs.readFileSync(path.join(root,'manifest.webmanifest')));assert.equal(new URL(manifest.start_url,'https://example.test').pathname,manifest.scope);
+});
+
+test('service worker installs the public shell and starts offline without caching unrelated requests',async()=>{
+ const handlers={},cached=new Map(),deleted=[],origin='https://arxedima.github.io';
+ let skipped=false,claimed=false,offline=false,installError=false,opened;
+ const cache={
+  async addAll(paths){
+   if(installError)throw new Error('one required asset unavailable');
+   for(const p of paths){
+    const file=p.split('?')[0].replace(/^\/health-\//,'')||'index.html';
+    assert(fs.existsSync(path.join(__dirname,'..',file)),file);
+    cached.set(p,'cached '+p);
+   }
+  },
+  async match(req){const u=new URL(typeof req==='string'?req:req.url,origin);return cached.get(u.pathname+u.search)}
+ };
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','sw.js'),'utf8'),{
+  self:{location:{origin},addEventListener:(name,fn)=>handlers[name]=fn,async skipWaiting(){skipped=true},clients:{async claim(){claimed=true}}},
+  caches:{async open(name){opened=name;return cache},async keys(){return [opened,'iris-old','another-app']},async delete(name){deleted.push(name)}},
+  fetch:async request=>{if(offline)throw new Error('offline');return 'network '+request.url},URL
+ });
+ let task;
+ installError=true;handlers.install({waitUntil(p){task=p}});await assert.rejects(task,/required asset/);assert(!skipped);
+ installError=false;handlers.install({waitUntil(p){task=p}});await task;assert(skipped);
+ handlers.activate({waitUntil(p){task=p}});await task;assert(claimed);assert.deepEqual(deleted,['iris-old']);
+ const request=(url,mode='cors',method='GET')=>{
+  let result;
+  handlers.fetch({request:{url,mode,method},respondWith(p){result=p}});
+  return result;
+ };
+ assert.equal(await request(origin+'/health-/?v=90','navigate'),'network '+origin+'/health-/?v=90');
+ offline=true;
+ assert.equal(await request(origin+'/health-/?v=90','navigate'),'cached /health-/');
+ assert.equal(await request(origin+'/health-/index.html?v=90','navigate'),'cached /health-/');
+ assert.equal(await request(origin+'/health-/styles.css?v=iris46'),'cached /health-/styles.css?v=iris46');
+ assert.equal(request(origin+'/health-/private.json'),undefined);
+ assert.equal(request(origin+'/other-app/','navigate'),undefined);
+ assert.equal(request('https://example.com/health-/?v=90','navigate'),undefined);
+ assert.equal(request(origin+'/health-/','navigate','POST'),undefined);
 });

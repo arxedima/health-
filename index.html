@@ -110,7 +110,7 @@
 if('serviceWorker' in navigator){
   addEventListener('load',async()=>{
     try{
-      const registration=await navigator.serviceWorker.register('./sw.js?v=iris90',{updateViaCache:'none'});
+      const registration=await navigator.serviceWorker.register('./sw.js?v=iris91-shell',{updateViaCache:'none'});
       await registration.update();
     }catch(e){}
   },{once:true});

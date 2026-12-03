@@ -146,3 +146,6 @@
 #app .plans-title-label input{font-size:22px}
 #app .plans-quick button:active,#app .plans-filters button:active,#app .plans-shortcuts button:active{transform:scale(.97)}
 @media(prefers-reduced-motion:reduce){#app .plans-overview-track span{transition:none}}
+
+#app .plans-filters{flex-wrap:wrap;overflow:visible}
+#app .plans-quick[hidden]{display:none!important}

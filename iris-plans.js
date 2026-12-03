@@ -12,7 +12,7 @@ $('#journalTab').insertAdjacentHTML('afterend','<button id="plansTab" type="butt
 const html=[
 '<section id="plansView" class="plans-view" aria-labelledby="plansTitle" hidden>',
 '<header class="plans-top"><button id="plansBack" type="button" aria-label="Меню">☰</button><span id="plansTitle">IRIS <i> / </i> ПЛАНЫ</span><label class="plans-calendar" aria-label="Выбрать дату"><input id="plansDate" type="date"><span>▦</span></label></header><div class="plans-overview"><div><span class="plans-overview-label" id="plansDayLabel">СЕГОДНЯ</span><strong id="plansDayProgress">0 / 0</strong></div><div class="plans-overview-track"><span id="plansDayFill"></span></div><p id="plansDayCaption">Твой день, твой ритм.</p></div>',
-'<form id="plansQuickForm" class="plans-quick"><span aria-hidden="true">＋</span><input id="plansQuickInput" maxlength="180" autocomplete="off" placeholder="Новая задача…" aria-label="Новая задача"><button type="submit" aria-label="Добавить задачу">↑</button></form><nav class="plans-filters" aria-label="Период"><button type="button" data-plan-filter="today" class="active">Сегодня</button><button type="button" data-plan-filter="tomorrow">Завтра</button><button type="button" data-plan-filter="week">На неделе</button><button type="button" data-plan-filter="later">Потом</button></nav><div class="plans-groups" id="plansGroups" aria-live="polite"></div><section class="plans-shortcuts"><h3>Быстрые действия</h3><div><button type="button" data-plan-create="task">＋<small>Задача</small></button><button type="button" data-plan-create="note">▤<small>Заметка</small></button><button type="button" data-plan-create="habit">↻<small>Привычка</small></button></div></section>',
+'<form id="plansQuickForm" class="plans-quick"><span aria-hidden="true">＋</span><input id="plansQuickInput" maxlength="180" autocomplete="off" placeholder="Новая задача…" aria-label="Новая задача"><button type="submit" aria-label="Добавить задачу">↑</button></form><nav class="plans-filters" aria-label="Фильтр записей"><button type="button" data-plan-filter="today" class="active" aria-pressed="true">Сегодня</button><button type="button" data-plan-filter="tomorrow" aria-pressed="false">Завтра</button><button type="button" data-plan-filter="week" aria-pressed="false">На неделе</button><button type="button" data-plan-filter="later" aria-pressed="false">Потом</button><button type="button" data-plan-filter="notes" aria-pressed="false">Заметки</button><button type="button" data-plan-filter="habits" aria-pressed="false">Привычки</button></nav><div class="plans-groups" id="plansGroups" aria-live="polite"></div>',
 '<button id="plansFab" class="plans-fab" type="button" aria-label="Новая задача">＋</button>',
 '<div class="plans-menu" id="plansMenu" hidden><button id="plansGoEye" type="button">← На главную</button><button data-plan-create="habit" type="button">＋ Привычка</button><button data-plan-create="note" type="button">＋ Заметка</button><button id="plansMenuClose" type="button">Закрыть</button></div>',
 '</section>',
@@ -35,6 +35,16 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(items));return true}
 function completed(x,d){return x.repeat==='none'?!!x.done:!!x.history?.includes(d)}
 function toggle(id){const x=items.find(v=>v.id===id);if(!x||x.type==='note')return;if(x.repeat==='none')x.done=!x.done;else{const h=new Set(x.history||[]);h.has(day())?h.delete(day()):h.add(day());x.history=[...h].sort()}if(save())render()}
 function shift(d,n){const v=new Date(d+'T12:00:00');v.setDate(v.getDate()+n);return day(v)}
+const recordType=()=>activeFilter==='notes'?'note':activeFilter==='habits'?'habit':'task';
+const quickDue=()=>activeFilter==='tomorrow'?shift(day(),1):activeFilter==='week'?shift(day(),3):activeFilter==='later'?'':day();
+function setFilter(filter){
+ activeFilter=filter;
+ view.querySelectorAll('[data-plan-filter]').forEach(button=>{
+  const active=button.dataset.planFilter===filter;
+  button.classList.toggle('active',active);
+  button.setAttribute('aria-pressed',String(active));
+ });
+}
 function render(){
  const now=day(),tomorrow=shift(now,1),weekEnd=shift(now,7);
  const groups=[
@@ -46,6 +56,9 @@ function render(){
   {name:'ЗАМЕТКИ',cls:'notes',test:x=>x.type==='note'}
  ];
  $('#plansDate').value=selected;
+ const type=recordType();
+ $('#plansQuickForm').hidden=type!=='task';
+ $('#plansFab').setAttribute('aria-label',type==='note'?'Новая заметка':type==='habit'?'Новая привычка':'Добавить задачу с деталями');
  const todayItems=items.filter(x=>x.type==='task'&&((x.repeat==='none'&&x.due&&x.due<=now)||(x.repeat==='daily'&&(!x.due||x.due<=now))||(x.repeat==='weekly'&&x.due&&x.due<=now&&new Date(x.due+'T12:00:00').getDay()===new Date(now+'T12:00:00').getDay())));
  const finished=todayItems.filter(x=>completed(x,now)).length;
  $('#plansDayProgress').textContent=(todayItems.length?Math.round(finished/todayItems.length*100):0)+'%';
@@ -60,12 +73,12 @@ function render(){
  $('#plansGroups').innerHTML=groups.filter(g=>g.cls===activeFilter).map(g=>{
   let list=items.filter(g.test).sort((a,b)=>Number(completed(a,now))-Number(completed(b,now))||Number(!!b.priority)-Number(!!a.priority)||(a.due||'').localeCompare(b.due||''));
   const total=list.length,done=list.filter(x=>completed(x,now)).length;
-  return '<section class="plans-group plans-group-'+g.cls+'"><h2>'+g.name+'<span class="plans-badge">'+(g.cls==='today'?done+'/'+total:total)+'</span></h2><div class="plans-group-list">'+(total?list.map(card).join(''):(g.cls==='today'?'<div class="plans-empty-state"><span>✓</span><strong>Задач на сегодня нет</strong><p>Добавь первую задачу</p><button type="button" data-plan-create="task">＋ Добавить задачу</button></div>':''))+'</div></section>';
+ const empty={today:'Задач на сегодня нет',tomorrow:'Задач на завтра нет',week:'Задач на неделю нет',later:'Отложенных задач нет',notes:'Заметок пока нет',habits:'Привычек пока нет'};
+  return '<section class="plans-group plans-group-'+g.cls+'"><h2>'+g.name+'<span class="plans-badge">'+(g.cls==='today'?done+'/'+total:total)+'</span></h2><div class="plans-group-list">'+(total?list.map(card).join(''):'<div class="plans-empty-state"><strong>'+empty[g.cls]+'</strong></div>')+'</div></section>';
  }).join('');
 }
-$('#plansQuickForm').addEventListener('submit',e=>{e.preventDefault();const input=$('#plansQuickInput'),title=input.value.trim();if(!title)return;const due=activeFilter==='tomorrow'?shift(day(),1):activeFilter==='week'?shift(day(),3):activeFilter==='later'?'':day();items.push({id:uid(),type:'task',title,body:'',subtasks:[],due,repeat:'none',priority:false,created:new Date().toISOString(),done:false,history:[]});if(save()){input.value='';render()}});
-$('.plans-filters').addEventListener('click',e=>{const b=e.target.closest('[data-plan-filter]');if(!b)return;activeFilter=b.dataset.planFilter;document.querySelectorAll('[data-plan-filter]').forEach(x=>x.classList.toggle('active',x===b));render()});
-$('.plans-shortcuts').addEventListener('click',e=>{const b=e.target.closest('[data-plan-create]');if(b)openEditor(null,b.dataset.planCreate)});
+$('#plansQuickForm').addEventListener('submit',e=>{e.preventDefault();const input=$('#plansQuickInput'),title=input.value.trim();if(!title||recordType()!=='task')return;const due=quickDue();items.push({id:uid(),type:'task',title,body:'',subtasks:[],due,repeat:'none',priority:false,created:new Date().toISOString(),done:false,history:[]});if(save()){input.value='';render()}else items.pop()});
+$('.plans-filters').addEventListener('click',e=>{const b=e.target.closest('[data-plan-filter]');if(!b)return;setFilter(b.dataset.planFilter);render()});
 function updateDue(){const d=form.elements.due.value;$('#plansDueText').textContent=d===day()?'Сегодня':d===shift(day(),1)?'Завтра':d?new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short'}):'Потом'}
 function addSubtask(title='',done=false){
  $('#plansSubtasks').hidden=false;
@@ -75,10 +88,10 @@ function addSubtask(title='',done=false){
  const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label','Удалить подзадачу');remove.addEventListener('click',()=>{row.remove();if(!$('#plansSubtasks').children.length)$('#plansSubtasks').hidden=true});
  row.append(check,input,remove);$('#plansSubtasks').append(row);return input;
 }
-function openEditor(id=null,type='task'){
+function openEditor(id=null,type='task',due=type==='task'?quickDue():day()){
  editing=id;const x=items.find(v=>v.id===id);form.reset();
  form.elements.type.value=x?.type||type;form.elements.title.value=x?.title||'';
- form.elements.body.value=x?.body||'';form.elements.due.value=x?.due||selected||day();
+ form.elements.body.value=x?.body||'';form.elements.due.value=x?.due??due;
  form.elements.repeat.value=x?.repeat|| (type==='habit'?'daily':'none');
  form.elements.priority.checked=!!x?.priority;
  $('#plansDialogTitle').textContent=x?'Изменить запись':type==='note'?'Новая заметка':type==='habit'?'Новая привычка':'Новая задача';
@@ -97,17 +110,25 @@ form.addEventListener('submit',e=>{e.preventDefault();const title=form.elements.
  const x=items.find(v=>v.id===editing);
  const subtasks=[...$('#plansSubtasks').children].map(row=>({title:row.querySelector('input[type="text"]').value.trim(),done:row.querySelector('input[type="checkbox"]').checked})).filter(t=>t.title);
  const next={id:x?.id||uid(),type,title,body:form.elements.body.value.trim(),subtasks,due:type==='note'?'':form.elements.due.value,repeat:type==='note'?'none':form.elements.repeat.value,priority:type==='task'&&form.elements.priority.checked,created:x?.created||new Date().toISOString(),done:x?.done||false,history:x?.history||[]};
- if(x)items[items.indexOf(x)]=next;else items.push(next);
- if(save()){dialog.close();render()}
+ const before=items;
+ items=x?items.map(item=>item.id===x.id?next:item):[...items,next];
+ if(save()){
+  if(type==='note'||type==='habit')setFilter(type==='note'?'notes':'habits');
+  else if(recordType()!=='task'||!x){
+   const today=day(),due=next.due;
+   setFilter(!due?'later':due<=today?'today':due===shift(today,1)?'tomorrow':due<=shift(today,7)?'week':'later');
+  }
+  dialog.close();render();
+ }else items=before;
 });
 $('#plansDelete').addEventListener('click',()=>{if(!editing||!confirm('Удалить эту запись?'))return;const before=items;items=items.filter(x=>x.id!==editing);if(save()){dialog.close();render()}else items=before});
 $('#plansClose').addEventListener('click',()=>dialog.close());dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});
-$('#plansGroups').addEventListener('click',e=>{const create=e.target.closest('[data-plan-create]');if(create){openEditor(null,create.dataset.planCreate);return}const check=e.target.closest('[data-plan-check]'),edit=e.target.closest('[data-plan-edit]');if(check)toggle(check.dataset.planCheck);else if(edit)openEditor(edit.dataset.planEdit)});
-$('#plansFab').addEventListener('click',()=>openEditor());
+$('#plansGroups').addEventListener('click',e=>{const check=e.target.closest('[data-plan-check]'),edit=e.target.closest('[data-plan-edit]');if(check)toggle(check.dataset.planCheck);else if(edit)openEditor(edit.dataset.planEdit)});
+$('#plansFab').addEventListener('click',()=>openEditor(null,recordType()));
 $('#plansBack').addEventListener('click',()=>{$('#plansMenu').hidden=!$('#plansMenu').hidden});
 $('#plansMenuClose').addEventListener('click',()=>{$('#plansMenu').hidden=true});
 $('#plansMenu').addEventListener('click',e=>{const b=e.target.closest('[data-plan-create]');if(b)openEditor(null,b.dataset.planCreate)});
-$('#plansDate').addEventListener('change',e=>{if(e.target.value){selected=e.target.value;openEditor(null,'task')}});
+$('#plansDate').addEventListener('change',e=>{if(e.target.value){selected=e.target.value;openEditor(null,'task',selected)}});
 $('#plansTab').addEventListener('click',()=>{selected=day();J.view('plans');render();view.scrollTop=0});
 $('#plansGoEye').addEventListener('click',()=>{ $('#plansMenu').hidden=true;J.view('eye') });
 addEventListener('popstate',()=>{if(location.hash==='#plans')render()});

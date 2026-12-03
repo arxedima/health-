@@ -91,3 +91,57 @@ test('short/offset viewports, reduced motion and cancelled multi-touch remain op
   const a=await harness(options);try{await a.select('water');await a.swipe(-100);assert(a.d.querySelector('#app').classList.contains('mode-food'));const p=a.point();a.pointer('pointerdown',p.x,p.y);a.pointer('pointerdown',p.x,p.y,2,false);a.pointer('pointercancel',p.x,p.y,1);await a.tick(40);assert(!a.d.querySelector('#app').classList.contains('menu-open'));assert.equal(a.errors.length,0)}finally{a.close()}
  }
 });
+
+test('plans exposes existing notes and habits without rewriting stored entries',async()=>{
+ const original=[
+  {id:'old-note',type:'note',title:'Старая заметка',body:'Текст заметки',repeat:'none',due:''},
+  {id:'old-habit',type:'habit',title:'Старая привычка',repeat:'daily',due:'2020-01-01',history:[]}
+ ];
+ const a=await harness({paint:false,beforeLoad:w=>w.localStorage.setItem('irisPlansV1',JSON.stringify(original))}),{w,d}=a;
+ try{
+  d.querySelector('#plansTab').click();
+  const filter=type=>d.querySelector('[data-plan-filter="'+type+'"]');
+  assert(filter('notes'),'notes must have a reachable filter');
+  filter('notes').click();
+  assert.equal(filter('notes').getAttribute('aria-pressed'),'true');
+  assert(d.querySelector('#plansQuickForm').hidden,'quick-task input hidden for notes');
+  assert.match(d.querySelector('#plansGroups').textContent,/Старая заметка/);
+  filter('habits').click();
+  assert.match(d.querySelector('#plansGroups').textContent,/Старая привычка/);
+  assert.deepEqual(JSON.parse(w.localStorage.getItem('irisPlansV1')),original);
+  d.querySelector('[data-plan-check="old-habit"]').click();
+  assert.equal(JSON.parse(w.localStorage.getItem('irisPlansV1'))[1].history.length,1);
+ }finally{a.close()}
+});
+
+test('plans creates and reopens records, and quick add still respects task periods',async()=>{
+ const a=await harness({paint:false}),{w,d}=a;
+ let saved;
+ try{
+  d.querySelector('#plansTab').click();
+  const filter=type=>d.querySelector('[data-plan-filter="'+type+'"]').click();
+  const create=(type,title)=>{
+    filter(type);d.querySelector('#plansFab').click();
+    fill(a,'title',title,'#plansForm');formSubmit(a,'#plansForm');
+    assert.equal(d.querySelector('#plansDialog').open,false);
+    assert.match(d.querySelector('#plansGroups').textContent,new RegExp(title));
+  };
+  create('notes','Новая заметка');create('habits','Новая привычка');
+  filter('tomorrow');
+  assert.equal(d.querySelector('#plansQuickForm').hidden,false);
+  d.querySelector('#plansQuickInput').value='Задача на завтра';
+  formSubmit(a,'#plansQuickForm');
+  assert.match(d.querySelector('#plansGroups').textContent,/Задача на завтра/);
+  saved=w.localStorage.getItem('irisPlansV1');
+  assert.deepEqual(JSON.parse(saved).map(i=>i.type),['note','habit','task']);
+ }finally{a.close()}
+ const b=await harness({paint:false,beforeLoad:w=>w.localStorage.setItem('irisPlansV1',saved)});
+ try{
+  b.d.querySelector('#plansTab').click();
+  b.d.querySelector('[data-plan-filter="notes"]').click();
+  b.d.querySelector('#plansGroups [data-plan-edit]').click();
+  assert.equal(b.d.querySelector('#plansForm [name="title"]').value,'Новая заметка');
+  fill(b,'title','Заметка после правки','#plansForm');formSubmit(b,'#plansForm');
+  assert.match(b.d.querySelector('#plansGroups').textContent,/Заметка после правки/);
+ }finally{b.close()}
+});

@@ -2,7 +2,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const assert=require('node:assert/strict');
 const {JSDOM,VirtualConsole}=require('jsdom');
-const {createCanvas}=require('@napi-rs/canvas');
+const {createCanvas,Path2D}=require('@napi-rs/canvas');
 const root=path.join(__dirname,'..');
 const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 
@@ -23,6 +23,7 @@ async function harness({width=393,height=709,left=0,water='0',reduced=false,welc
   Object.defineProperty(w,'innerHeight',{value:height});
   Object.defineProperty(w,'devicePixelRatio',{value:2});
   w.structuredClone=structuredClone;
+  w.Path2D=Path2D;
   w.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','')};
   w.HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');this.dispatchEvent(new w.Event('close'))};
   w.XMLHttpRequest=class {open(method,url){this.url=url}send(){this.status=200;this.responseText=fs.readFileSync(path.join(root,this.url.split('?')[0]),'utf8')}};

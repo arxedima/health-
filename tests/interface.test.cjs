@@ -84,7 +84,7 @@ test('canvas sleeps behind journal, stats, dialogs and hidden document, then wak
  }finally{a.close()}
 });
 test('welcome keeps the eye inert until entry and still mode does not animate idly',async()=>{
- const a=await harness({welcome:true,motion:'still'});try{assert.equal(a.d.querySelector('#stage').inert,true);a.d.querySelector('#enterIris').click();await a.tick(4);assert.equal(a.d.querySelector('#stage').inert,false);const ctx=a.contexts.get('irisCanvas'),paints=ctx.paints;await a.tick(80);assert.equal(ctx.paints,paints);a.w.IRISData.changeWater(250);await a.tick(4);assert(ctx.paints>paints)}finally{a.close()}
+ const a=await harness({welcome:true,motion:'still'});try{assert.equal(a.d.querySelector('#stage').inert,true);a.d.querySelector('#enterIris').click();await a.tick(4);assert.equal(a.d.querySelector('#stage').inert,false);const ctx=a.contexts.get('irisCanvas'),paints=ctx.paints;await a.tick(80);assert.equal(ctx.paints,paints);a.w.IRISData.changeWater(250);await a.tick(4);assert(ctx.paints>paints);const updated=ctx.paints;await a.tick(80);assert.equal(ctx.paints,updated,'still mode goes idle after painting a record change')}finally{a.close()}
 });
 test('short/offset viewports, reduced motion and cancelled multi-touch remain operable (mock geometry)',async()=>{
  for(const options of [{width:320,height:568},{width:393,height:852},{width:520,height:820,left:240},{width:375,height:667,reduced:true}]){

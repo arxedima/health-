@@ -31,9 +31,15 @@ const html=[
 ].join('');
 app.insertAdjacentHTML('beforeend',html);
 const view=$('#plansView'),dialog=$('#plansDialog'),form=$('#plansForm');
-function save(){try{localStorage.setItem(KEY,JSON.stringify(items));return true}catch{alert('Не удалось сохранить запись. Проверь свободное место браузера.');return false}}
+function commit(next){try{localStorage.setItem(KEY,JSON.stringify(next));items=next;return true}catch{alert('Не удалось сохранить запись. Проверь свободное место браузера.');return false}}
 function completed(x,d){return x.repeat==='none'?!!x.done:!!x.history?.includes(d)}
-function toggle(id){const x=items.find(v=>v.id===id);if(!x||x.type==='note')return;if(x.repeat==='none')x.done=!x.done;else{const h=new Set(x.history||[]);h.has(day())?h.delete(day()):h.add(day());x.history=[...h].sort()}if(save())render()}
+function toggle(id){
+ const x=items.find(v=>v.id===id);if(!x||x.type==='note')return;
+ const today=day(),history=new Set(x.history||[]);
+ if(x.repeat!=='none'){history.has(today)?history.delete(today):history.add(today)}
+ const next=x.repeat==='none'?{...x,done:!x.done}:{...x,history:[...history].sort()};
+ if(commit(items.map(item=>item===x?next:item)))render();
+}
 function shift(d,n){const v=new Date(d+'T12:00:00');v.setDate(v.getDate()+n);return day(v)}
 const recordType=()=>activeFilter==='notes'?'note':activeFilter==='habits'?'habit':'task';
 const quickDue=()=>activeFilter==='tomorrow'?shift(day(),1):activeFilter==='week'?shift(day(),3):activeFilter==='later'?'':day();
@@ -77,7 +83,12 @@ function render(){
   return '<section class="plans-group plans-group-'+g.cls+'"><h2>'+g.name+'<span class="plans-badge">'+(g.cls==='today'?done+'/'+total:total)+'</span></h2><div class="plans-group-list">'+(total?list.map(card).join(''):'<div class="plans-empty-state"><strong>'+empty[g.cls]+'</strong></div>')+'</div></section>';
  }).join('');
 }
-$('#plansQuickForm').addEventListener('submit',e=>{e.preventDefault();const input=$('#plansQuickInput'),title=input.value.trim();if(!title||recordType()!=='task')return;const due=quickDue();items.push({id:uid(),type:'task',title,body:'',subtasks:[],due,repeat:'none',priority:false,created:new Date().toISOString(),done:false,history:[]});if(save()){input.value='';render()}else items.pop()});
+$('#plansQuickForm').addEventListener('submit',e=>{
+ e.preventDefault();const input=$('#plansQuickInput'),title=input.value.trim();
+ if(!title||recordType()!=='task')return;
+ const task={id:uid(),type:'task',title,body:'',subtasks:[],due:quickDue(),repeat:'none',priority:false,created:new Date().toISOString(),done:false,history:[]};
+ if(commit([...items,task])){input.value='';render()}
+});
 $('.plans-filters').addEventListener('click',e=>{const b=e.target.closest('[data-plan-filter]');if(!b)return;setFilter(b.dataset.planFilter);render()});
 function updateDue(){const d=form.elements.due.value;$('#plansDueText').textContent=d===day()?'Сегодня':d===shift(day(),1)?'Завтра':d?new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short'}):'Потом'}
 function addSubtask(title='',done=false){
@@ -110,18 +121,16 @@ form.addEventListener('submit',e=>{e.preventDefault();const title=form.elements.
  const x=items.find(v=>v.id===editing);
  const subtasks=[...$('#plansSubtasks').children].map(row=>({title:row.querySelector('input[type="text"]').value.trim(),done:row.querySelector('input[type="checkbox"]').checked})).filter(t=>t.title);
  const next={id:x?.id||uid(),type,title,body:form.elements.body.value.trim(),subtasks,due:type==='note'?'':form.elements.due.value,repeat:type==='note'?'none':form.elements.repeat.value,priority:type==='task'&&form.elements.priority.checked,created:x?.created||new Date().toISOString(),done:x?.done||false,history:x?.history||[]};
- const before=items;
- items=x?items.map(item=>item.id===x.id?next:item):[...items,next];
- if(save()){
+ if(commit(x?items.map(item=>item.id===x.id?next:item):[...items,next])){
   if(type==='note'||type==='habit')setFilter(type==='note'?'notes':'habits');
   else if(recordType()!=='task'||!x){
    const today=day(),due=next.due;
    setFilter(!due?'later':due<=today?'today':due===shift(today,1)?'tomorrow':due<=shift(today,7)?'week':'later');
   }
   dialog.close();render();
- }else items=before;
+ }
 });
-$('#plansDelete').addEventListener('click',()=>{if(!editing||!confirm('Удалить эту запись?'))return;const before=items;items=items.filter(x=>x.id!==editing);if(save()){dialog.close();render()}else items=before});
+$('#plansDelete').addEventListener('click',()=>{if(!editing||!confirm('Удалить эту запись?'))return;if(commit(items.filter(x=>x.id!==editing))){dialog.close();render()}});
 $('#plansClose').addEventListener('click',()=>dialog.close());dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});
 $('#plansGroups').addEventListener('click',e=>{const check=e.target.closest('[data-plan-check]'),edit=e.target.closest('[data-plan-edit]');if(check)toggle(check.dataset.planCheck);else if(edit)openEditor(edit.dataset.planEdit)});
 $('#plansFab').addEventListener('click',()=>openEditor(null,recordType()));

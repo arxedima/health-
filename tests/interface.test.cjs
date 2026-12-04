@@ -5,14 +5,16 @@ const formSubmit=(a,id)=>a.d.querySelector(id).dispatchEvent(new a.w.Event('subm
 const fill=(a,name,value,scope='#nextEntryForm')=>a.d.querySelector(`${scope} [name="${name}"]`).value=value;
 const emit=(a,name,detail)=>a.w.dispatchEvent(new a.w.CustomEvent(name,{detail}));
 const local=ms=>{const d=new Date(ms);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}T${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
-test('five eyes retain local reactive fibers and share an outer arc',async()=>{
+test('all eyes retain local reactive fibers and an outer arc; detail views share a radius',async()=>{
  const a=await harness(),{w,d}=a;
  try{
   assert.equal(d.querySelectorAll('canvas').length,1);let radius;
   for(const mode of ['home','sport','water','food','sleep']){
-   if(mode!=='home')await a.select(mode);const p=a.point();radius??=p.r;assert(Math.abs(p.r-radius)<.1,'mode-independent radius');
+   if(mode!=='home')await a.select(mode);const p=a.point();
+   if(mode!=='home'){radius??=p.r;assert(Math.abs(p.r-radius)<.1,'detail views share a starting radius');}
    const ctx=a.contexts.get('irisCanvas'),unique=c=>[...new Map(c.map(q=>[q.join(','),q])).values()],before=unique(ctx.curves).map(q=>q.slice());
-   assert(ctx.arcs.some(q=>Math.abs(q[2]-p.r*1.026)<2),'outer track: '+mode);assert(ctx.strokes<350,'batched strokes plus decaying touch sector');
+   const concentric=ctx.arcs.filter(([x,y,,start,end])=>x===0&&y===0&&start===0&&end===2*Math.PI);
+   assert(concentric.some(a=>a[2]>p.r*.85&&concentric.some(b=>Math.abs(b[2]-a[2]*1.04)<.02)),'outer rim follows the drawn iris radius: '+mode);assert(ctx.strokes<350,'batched strokes plus decaying touch sector');
    a.pointer('pointerdown',p.x+p.r*.65,p.y);await a.tick(14);const after=unique(ctx.curves);assert.equal(after.length,before.length);
    let near=0,far=0,n=0,f=0;for(let i=0;i<before.length;i++){const angle=Math.atan2(before[i][1],before[i][0]),delta=Math.hypot(after[i][0]-before[i][0],after[i][1]-before[i][1]);if(Math.abs(angle)<.4){near+=delta;n++}if(Math.abs(angle)>2.7){far+=delta;f++}}
    assert(near/n>far/f*3,mode+' local deformation');a.pointer('pointerup',p.x+p.r*.65,p.y);await a.tick(70);
@@ -20,6 +22,22 @@ test('five eyes retain local reactive fibers and share an outer arc',async()=>{
   }
   assert.equal(a.errors.length,0);
  }finally{a.close()}
+});
+test('home positions the eye between the header, readout and bottom navigation',async()=>{
+ for(const options of [{width:320,height:568,headerHeight:64,readoutHeight:190},{width:393,height:709,headerHeight:78,readoutHeight:214},{width:393,height:852,headerHeight:90,readoutHeight:260}]){
+  const a=await harness({...options,paint:false}),{d}=a;
+  try{
+   const {y,r}=a.point(),readout=d.querySelector('#metric').getBoundingClientRect();
+   const top=d.querySelector('.topbar').getBoundingClientRect().bottom;
+   const nav=d.querySelector('.bottom-nav').getBoundingClientRect().top;
+   assert(y-r>=top,'eye stays below header');
+   assert(readout.top>=y+r+20,'readout starts below eye');
+   assert(readout.bottom<=nav,'readout does not run into bottom navigation');
+   assert(r>48,'home uses available space instead of the minimum radius');
+   await a.select('water');d.querySelector('#eyeTab').click();await a.tick(2);
+   assert.deepEqual(a.point(),{x:options.width/2,y,r},'switching back restores home layout');
+  }finally{a.close()}
+ }
 });
 test('water portion works on home, water buttons and swipe; toast clears on navigation',async()=>{
  const a=await harness(),{d,w}=a;
@@ -144,4 +162,39 @@ test('plans creates and reopens records, and quick add still respects task perio
   fill(b,'title','Заметка после правки','#plansForm');formSubmit(b,'#plansForm');
   assert.match(b.d.querySelector('#plansGroups').textContent,/Заметка после правки/);
  }finally{b.close()}
+});
+
+test('plans does not show or later persist edits rejected by storage',async()=>{
+ const original=[
+  {id:'task',type:'task',title:'Закрыть задачу',repeat:'none',done:false,due:'2020-01-01'},
+  {id:'habit',type:'habit',title:'Привычка',repeat:'daily',due:'2020-01-01',history:[]}
+ ];
+ const a=await harness({paint:false,beforeLoad:w=>w.localStorage.setItem('irisPlansV1',JSON.stringify(original))}),{w,d}=a;
+ try{
+  const alerts=[],storageWrite=w.Storage.prototype.setItem;
+  let reject=true;
+  w.alert=msg=>alerts.push(msg);
+  w.Storage.prototype.setItem=function(key,value){
+   if(reject&&key==='irisPlansV1')throw new Error('test quota');
+   return storageWrite.call(this,key,value);
+  };
+  const filter=type=>d.querySelector('[data-plan-filter="'+type+'"]').click();
+  d.querySelector('#plansTab').click();
+  const quick=d.querySelector('#plansQuickInput');
+  quick.value='Запись не сохранилась';formSubmit(a,'#plansQuickForm');
+  assert.equal(quick.value,'Запись не сохранилась');
+  d.querySelector('[data-plan-check="task"]').click();
+  filter('habits');d.querySelector('[data-plan-check="habit"]').click();
+  filter('today');
+  assert.doesNotMatch(d.querySelector('#plansGroups').textContent,/Запись не сохранилась/);
+  assert(!d.querySelector('[data-plan-id="task"]').classList.contains('is-done'));
+  filter('habits');assert(!d.querySelector('[data-plan-id="habit"]').classList.contains('is-done'));
+  assert.equal(alerts.length,3);
+  assert.deepEqual(JSON.parse(w.localStorage.getItem('irisPlansV1')),original);
+
+  reject=false;filter('today');quick.value='Повторная попытка';formSubmit(a,'#plansQuickForm');
+  const persisted=JSON.parse(w.localStorage.getItem('irisPlansV1'));
+  assert.deepEqual(persisted.slice(0,2),original);
+  assert.deepEqual(persisted.slice(2).map(x=>x.title),['Повторная попытка']);
+ }finally{a.close()}
 });

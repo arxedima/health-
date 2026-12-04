@@ -6,7 +6,7 @@ const {createCanvas,Path2D}=require('@napi-rs/canvas');
 const root=path.join(__dirname,'..');
 const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 
-async function harness({width=393,height=709,left=0,water='0',reduced=false,welcome=false,motion='full',paint=true,beforeLoad=()=>{}}={}){
+async function harness({width=393,height=709,left=0,water='0',reduced=false,welcome=false,motion='full',paint=true,headerHeight=height>690?78:64,readoutHeight=214,beforeLoad=()=>{}}={}){
   const errors=[];
   const vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e));
   const dom=new JSDOM(html,{url:'https://arxedima.github.io/health-/?v=46',runScripts:'outside-only',virtualConsole:vc});
@@ -38,10 +38,16 @@ async function harness({width=393,height=709,left=0,water='0',reduced=false,welc
   w.setInterval=fn=>{intervals.push(fn);return ++id};
   w.clearInterval=()=>{};
   const rect={left,top:0,width,height,right:left+width,bottom:height,x:left,y:0};
-  w.HTMLElement.prototype.getBoundingClientRect=function(){if(this.classList.contains('bottom-nav'))return {...rect,top:height-82,y:height-82,height:64,bottom:height-18};return rect};
+  const verticalRect=(top,height)=>({...rect,top,y:top,height,bottom:top+height});
+  w.HTMLElement.prototype.getBoundingClientRect=function(){
+    if(this.classList.contains('bottom-nav'))return verticalRect(height-82,64);
+    if(this.classList.contains('topbar'))return verticalRect(0,headerHeight);
+    if(this.id==='metric')return verticalRect(parseFloat(this.style.top)||0,readoutHeight);
+    return rect;
+  };
   Object.defineProperty(w.HTMLElement.prototype,'clientWidth',{get(){return width}});
   Object.defineProperty(w.HTMLElement.prototype,'clientHeight',{get(){return height}});
-  Object.defineProperty(w.HTMLElement.prototype,'scrollHeight',{get(){return this.id==='metric'?214:height}});
+  Object.defineProperty(w.HTMLElement.prototype,'scrollHeight',{get(){return this.id==='metric'?readoutHeight:height}});
   w.HTMLElement.prototype.setPointerCapture=function(pointerId){this.capture=pointerId};
   w.HTMLElement.prototype.releasePointerCapture=function(pointerId){
     if(this.capture===pointerId){this.capture=null;const e=new w.Event('lostpointercapture',{bubbles:true});Object.assign(e,{pointerId,clientX:0,clientY:0});this.dispatchEvent(e)}

@@ -1,4 +1,4 @@
-const CACHE='iris-app-shell-v91-review';
+const CACHE='iris-app-shell-v91-review2';
 const ROOT='/health-/';
 const APP_SHELL=[
  '/health-/',
@@ -21,7 +21,7 @@ const APP_SHELL=[
  '/health-/iris-journal.js?v=iris56',
  '/health-/iris-extras.js?v=iris46',
  '/health-/iris-next.js?v=iris48',
- '/health-/iris-plans.js?v=iris91-plans',
+ '/health-/iris-plans.js?v=iris91-plans2',
  '/health-/iris-editorial.js?v=iris73',
 ];
 const shellPaths=new Set(APP_SHELL);
